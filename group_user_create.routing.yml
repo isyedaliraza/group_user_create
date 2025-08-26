@@ -1,0 +1,12 @@
+group_user_create.create_form:
+  path: '/group/{group}/members/create'
+  defaults:
+    _title: 'Create and add user'
+    _form: '\Drupal\group_user_create\Form\GroupCreateAndAddUserForm'
+  requirements:
+    _entity_access: 'group.view'
+    _permission: 'administer group'
+  options:
+    parameters:
+      group:
+        type: entity:group

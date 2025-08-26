@@ -1,0 +1,8 @@
+group.create_member:
+  route_name: 'group_user_create.create_form'
+  route_parameters:
+    plugin_id: 'group_membership'
+  class: '\Drupal\group\Plugin\Menu\LocalAction\WithDestination'
+  title: 'Create member'
+  appears_on:
+    - 'view.group_members.page_1'

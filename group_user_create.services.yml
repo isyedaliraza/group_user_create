@@ -1,0 +1,4 @@
+services:
+  group_user_create.access_check:
+    class: 'Drupal\group_user_create\Access\GroupUserCreateAccessCheck'
+    arguments: ['@current_user']

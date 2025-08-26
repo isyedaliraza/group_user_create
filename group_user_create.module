@@ -1,0 +1,19 @@
+<?php
+
+/**
+ * @file
+ * Module file for group_user_create.
+ */
+
+/**
+ * Implements hook_mail().
+ */
+function group_user_create_mail($key, &$message, $params) {
+  if ($key === 'notify_new_user') {
+    $message['subject'] = $params['subject'];
+    $message['body'][] = $params['body'][0];
+    $message['headers']['Content-Type'] = 'text/plain; charset=UTF-8';
+    $message['headers']['From'] = $params['from'];
+    $message['headers']['Sender'] = $params['from'];
+  }
+}

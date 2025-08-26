@@ -1,0 +1,8 @@
+name: Group User Create
+type: module
+description: Allows group admins to create users and auto-add them to the group.
+core_version_requirement: ^10 || ^11
+package: Group
+dependencies:
+  - drupal:user
+  - group:group
