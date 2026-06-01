@@ -69,35 +69,62 @@ class GroupCreateAndAddUserForm extends FormBase
       throw new \InvalidArgumentException('Group parameter missing or invalid.');
     }
 
-    $form['description'] = [
-      '#markup' => '<p>Create a site user and add them as a member of this group.</p>',
+    $form['field_name'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('Full Name'),
+      '#required' => TRUE,
+    ];
+
+    $form['field_address_1'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('Address 1'),
+      '#required' => TRUE,
+    ];
+
+    $form['field_address_2'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('Address 2'),
+      '#required' => FALSE,
+    ];
+
+    $form['field_civil_id'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('Civil ID'),
+      '#required' => TRUE,
+    ];
+
+    $form['field_mobile_phone'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('Mobile/Phone'),
+      '#required' => TRUE,
+    ];
+
+    $form['field_designation'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('Designation'),
+      '#required' => TRUE,
     ];
 
     $form['mail'] = [
       '#type' => 'email',
       '#title' => $this->t('Email'),
       '#required' => TRUE,
-      '#description' => $this->t('The email address will be used for login. A unique username will be auto-generated.'),
+      '#description' => $this->t('The email address will be used for login.'),
+    ];
+
+    $form['pass'] = [
+      '#type' => 'password_confirm',
+      '#description' => t('Enter your password. Verify it in the confirmation field.'),
+      '#required' => TRUE,
     ];
 
     $form['status'] = [
-      '#type' => 'radios',
+      '#type' => 'select',
       '#title' => $this->t('Account status'),
       '#default_value' => 1,
       '#options' => [
         1 => $this->t('Active'),
         0 => $this->t('Blocked'),
-      ],
-    ];
-
-    $form['send_reset'] = [
-      '#type' => 'checkbox',
-      '#title' => $this->t('Send password reset email'),
-      '#default_value' => TRUE,
-      '#states' => [
-        'invisible' => [
-          ':input[name="status"]' => ['value' => 0],
-        ],
       ],
     ];
 
@@ -111,10 +138,11 @@ class GroupCreateAndAddUserForm extends FormBase
     }
     if (!empty($role_options)) {
       $form['group_roles'] = [
-        '#type' => 'checkboxes',
+        '#type' => 'select',
         '#title' => $this->t('Group roles to assign'),
         '#options' => $role_options,
         '#description' => $this->t('Optional.'),
+        '#default_value' => 'organisation-user',
       ];
     }
 
@@ -139,6 +167,13 @@ class GroupCreateAndAddUserForm extends FormBase
     if (!empty($existing_users)) {
       $form_state->setErrorByName('mail', $this->t('A user with this email already exists. Use the Add existing member action instead.'));
     }
+
+    if ($this->group && $this->group->hasField('field_allowed_domain') && !$this->group->get('field_allowed_domain')->isEmpty()) {
+      $allowed_domain = strtolower($this->group->get('field_allowed_domain')->value);
+      if (!str_ends_with(strtolower($mail), '@' . $allowed_domain)) {
+        $form_state->setErrorByName('mail', t('Email address must be from the domain @domain.', ['@domain' => $allowed_domain]));
+      }
+    }
   }
 
   /**
@@ -149,6 +184,13 @@ class GroupCreateAndAddUserForm extends FormBase
     $group = $this->group;
 
     $mail = trim((string) $form_state->getValue('mail'));
+    $pass = $form_state->getValue('pass');
+    $field_name = $form_state->getValue('field_name');
+    $address_1 = $form_state->getValue('field_address_1');
+    $address_2 = $form_state->getValue('field_address_2');
+    $civil_id = $form_state->getValue('field_civil_id');
+    $mobile_phone = $form_state->getValue('field_mobile_phone');
+    $designation = $form_state->getValue('field_designation');
 
     // Auto-generate a unique username from the email.
     [$prefix] = explode('@', $mail, 2);
@@ -165,7 +207,14 @@ class GroupCreateAndAddUserForm extends FormBase
       'mail' => $mail,
       'status' => $status,
       'init' => $mail,
-      'pass' => $random->string(16),
+      'pass' => $pass,
+      'field_name' => $field_name,
+      'field_address_1' => $address_1,
+      'field_address_2' => $address_2,
+      'field_civil_id' => $civil_id,
+      'field_mobile_phone' => $mobile_phone,
+      'field_designation' => $designation,
+      'field_group_selection' => $group->id(),
     ]);
     $user->enforceIsNew();
     $user->save();
@@ -179,48 +228,43 @@ class GroupCreateAndAddUserForm extends FormBase
     $group->addMember($user, $values);
 
     // Send a one-time login link if requested and user is active.
-    if ($send_reset && $status === 1) {
-      try {
-        // Generate a one-time login URL.
-        $reset_url = user_pass_reset_url($user);
+    try {
+      // Prepare email parameters with plain text body.
+      $site_name = \Drupal::config('system.site')->get('name');
+      $site_mail = \Drupal::config('system.site')->get('mail') ?: 'no-reply@' . \Drupal::request()->getHost();
+      $subject = "Your new account on $site_name";
+      $body = "Hello,\n\nAn account was created for you with the email $mail. Use the following credentials to login.\n\nEmail: $mail\nPassword: $pass";
 
-        // Prepare email parameters with plain text body.
-        $site_name = \Drupal::config('system.site')->get('name');
-        $site_mail = \Drupal::config('system.site')->get('mail') ?: 'no-reply@' . \Drupal::request()->getHost();
-        $subject = "Your new account on $site_name";
-        $body = "Hello,\n\nAn account was created for you with the email $mail. Use this one-time login link to set your password:\n$reset_url\n\nThis link will expire automatically.";
+      $params = [
+        'subject' => $subject,
+        'body' => [$body],
+        'from' => $site_mail,
+        'headers' => [
+          'Content-Type' => 'text/plain; charset=UTF-8',
+        ],
+      ];
 
-        $params = [
-          'subject' => $subject,
-          'body' => [$body],
-          'from' => $site_mail,
-          'headers' => [
-            'Content-Type' => 'text/plain; charset=UTF-8',
-          ],
-        ];
+      // Write full email body to a file to avoid watchdog truncation.
+      $log_file = \Drupal::service('file_system')->realpath('public://group_user_create_email.log');
+      file_put_contents($log_file, "Email for user {$user->id()} at " . date('Y-m-d H:i:s') . ":\nSubject: $subject\nFrom: $site_mail\nTo: $mail\nBody:\n$body\n\n", FILE_APPEND);
 
-        // Write full email body to a file to avoid watchdog truncation.
-        $log_file = \Drupal::service('file_system')->realpath('public://group_user_create_email.log');
-        file_put_contents($log_file, "Email for user {$user->id()} at " . date('Y-m-d H:i:s') . ":\nSubject: $subject\nFrom: $site_mail\nTo: $mail\nBody:\n$body\n\n", FILE_APPEND);
+      // Send the email using the mail manager.
+      $mail_manager = \Drupal::service('plugin.manager.mail');
+      $result = $mail_manager->mail(
+        'group_user_create',
+        'notify_new_user',
+        $mail,
+        $user->getPreferredLangcode(),
+        $params,
+        $site_mail,
+        TRUE
+      );
 
-        // Send the email using the mail manager.
-        $mail_manager = \Drupal::service('plugin.manager.mail');
-        $result = $mail_manager->mail(
-          'group_user_create',
-          'notify_new_user',
-          $mail,
-          $user->getPreferredLangcode(),
-          $params,
-          $site_mail,
-          TRUE
-        );
-
-        if ($result['result'] !== TRUE) {
-          $this->messenger()->addWarning($this->t('Failed to send password reset email for %mail.', ['%mail' => $mail]));
-        }
-      } catch (\Exception $e) {
-        $this->messenger()->addWarning($this->t('An error occurred while sending the password reset email for %mail.', ['%mail' => $mail]));
+      if ($result['result'] !== TRUE) {
+        $this->messenger()->addWarning($this->t('Failed to send password reset email for %mail.', ['%mail' => $mail]));
       }
+    } catch (\Exception $e) {
+      $this->messenger()->addWarning($this->t('An error occurred while sending the password reset email for %mail.', ['%mail' => $mail]));
     }
 
     $this->messenger()->addStatus($this->t('Created user with email %mail and added to %group.', [

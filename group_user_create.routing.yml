@@ -5,7 +5,7 @@ group_user_create.create_form:
     _form: '\Drupal\group_user_create\Form\GroupCreateAndAddUserForm'
   requirements:
     _entity_access: 'group.view'
-    _permission: 'administer group'
+    _custom_access: '\Drupal\group_user_create\Access\GroupUserCreateAccessCheck::access'
   options:
     parameters:
       group:

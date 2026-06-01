@@ -1,5 +1,0 @@
-group_user_create.create_tab:
-  route_name: group_user_create.create_form
-  title: 'Add new member'
-  base_route: entity.group.canonical
-  weight: 20
